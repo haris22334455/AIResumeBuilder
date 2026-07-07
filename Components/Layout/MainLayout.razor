@@ -1,0 +1,45 @@
+@inherits LayoutComponentBase
+
+<div class="app-layout">
+    <!-- Sidebar -->
+    <nav class="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-icon">🤖</div>
+            <div class="brand-title">AI Resume Builder</div>
+            <div class="brand-sub">Powered by Gemini AI</div>
+        </div>
+
+        <div class="sidebar-nav">
+            <div class="nav-section-title">Main</div>
+            <NavLink class="nav-item" href="/" Match="NavLinkMatch.All">
+                <span class="nav-icon">🏠</span>
+                Dashboard
+            </NavLink>
+            <NavLink class="nav-item" href="/builder">
+                <span class="nav-icon">✏️</span>
+                Build Resume
+            </NavLink>
+
+            <div class="nav-section-title" style="margin-top:16px">Tools</div>
+            <NavLink class="nav-item" href="/templates">
+                <span class="nav-icon">🎨</span>
+                Templates
+            </NavLink>
+        </div>
+
+        <div class="sidebar-footer">
+            <div class="ai-badge">
+                <span>✨</span>
+                <div>
+                    <div style="font-size:12px;font-weight:700;">Gemini AI Active</div>
+                    <div style="font-size:10px;color:#64748b;">Free tier</div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        @Body
+    </main>
+</div>

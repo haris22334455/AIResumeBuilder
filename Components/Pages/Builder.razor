@@ -1,0 +1,753 @@
+@page "/builder"
+@page "/builder/{ResumeId:int}"
+@rendermode InteractiveServer
+@using AIResumeBuilder.Models
+@using AIResumeBuilder.Services
+@inject ResumeService ResumeService
+@inject GeminiService GeminiService
+@inject PdfService PdfService
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Resume Builder — AI Resume Builder</PageTitle>
+
+<div class="page-container fade-in">
+
+    <!-- Page Header -->
+    <div class="flex-between" style="margin-bottom:32px">
+        <div>
+            <h1 class="page-title">@(ResumeId.HasValue ? "✏️ Edit Resume" : "✨ Build New Resume")</h1>
+            <p class="page-subtitle">Fill in your details and let AI enhance your resume</p>
+        </div>
+        <button class="btn btn-secondary" @onclick="GoBack">← Back</button>
+    </div>
+
+    <!-- Step Wizard -->
+    <div class="step-wizard">
+        @for (int i = 1; i <= totalSteps; i++)
+        {
+            var stepIndex = i;
+            <div class="step-item @GetStepClass(stepIndex)">
+                <div class="step-circle" @onclick="() => GoToStep(stepIndex)" style="cursor:pointer">
+                    @if (stepIndex < currentStep)
+                    {
+                        <span>✓</span>
+                    }
+                    else
+                    {
+                        @stepIndex
+                    }
+                </div>
+                <span class="step-label">@GetStepName(stepIndex)</span>
+            </div>
+            @if (stepIndex < totalSteps)
+            {
+                <div class="step-connector @(stepIndex < currentStep ? "completed" : "")"></div>
+            }
+        }
+    </div>
+
+    <!-- Alerts -->
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success">✅ @successMessage</div>
+    }
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">❌ @errorMessage</div>
+    }
+
+    <!-- STEP 1: Personal Info -->
+    @if (currentStep == 1)
+    {
+        <div class="card fade-in">
+            <h2 style="font-size:18px;font-weight:700;margin-bottom:24px;color:var(--primary)">
+                👤 Personal Information
+            </h2>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label class="form-label">Full Name <span style="color:var(--danger)">*</span></label>
+                    <input class="form-control" placeholder="Muhammad Ali Khan" @bind="resume.FullName" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Job Title / Target Role <span style="color:var(--danger)">*</span></label>
+                    <input class="form-control" placeholder="Full Stack Developer" @bind="resume.JobTitle" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Email Address <span style="color:var(--danger)">*</span></label>
+                    <input class="form-control" type="email" placeholder="ali@example.com" @bind="resume.Email" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Phone Number</label>
+                    <input class="form-control" type="tel" placeholder="+92 300 1234567" @bind="resume.Phone" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Location</label>
+                    <input class="form-control" placeholder="Lahore, Pakistan" @bind="resume.Location" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">LinkedIn Profile</label>
+                    <input class="form-control" placeholder="linkedin.com/in/ali-khan" @bind="resume.LinkedIn" />
+                </div>
+                <div class="form-group" style="grid-column: 1/-1">
+                    <label class="form-label">GitHub Profile</label>
+                    <input class="form-control" placeholder="github.com/ali-khan" @bind="resume.GitHub" />
+                </div>
+                <div class="form-group" style="grid-column: 1/-1">
+                    <label class="form-label">Personal Summary (Optional)</label>
+                    <textarea class="form-control" rows="3"
+                              placeholder="Write your own summary, or use AI to generate one later..."
+                              @bind="resume.Summary"></textarea>
+                </div>
+
+                <!-- Template Selection inside Edit -->
+                <div class="form-group" style="grid-column: 1/-1; margin-top: 16px;">
+                    <label class="form-label" style="margin-bottom: 12px; display: block;">Select Resume Template</label>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px;">
+                        @foreach (var t in availableTemplates)
+                        {
+                            <div class="template-select-card @(resume.TemplateName == t.Name ? "selected" : "")" 
+                                 @onclick="() => resume.TemplateName = t.Name">
+                                <span style="font-size: 24px; margin-bottom: 6px;">@t.Icon</span>
+                                <span style="font-size: 13px; font-weight: 700;">@t.Name</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- STEP 2: Education -->
+    @if (currentStep == 2)
+    {
+        <div class="card fade-in">
+            <div class="flex-between" style="margin-bottom:24px">
+                <h2 style="font-size:18px;font-weight:700;color:var(--primary)">🎓 Education</h2>
+                <button class="btn btn-secondary btn-sm" @onclick="AddEducation">+ Add Education</button>
+            </div>
+
+            @if (!resume.Educations.Any())
+            {
+                <div class="empty-state" style="padding:40px">
+                    <div class="empty-icon" style="font-size:40px">🎓</div>
+                    <p class="empty-text">No education added yet. Click "Add Education" to begin.</p>
+                </div>
+            }
+
+            @foreach (var edu in resume.Educations)
+            {
+                <div class="entry-card">
+                    <div class="entry-card-header">
+                        <span class="entry-card-title">🎓 Education Entry</span>
+                        <button class="btn btn-danger btn-sm" @onclick="() => RemoveEducation(edu)">Remove</button>
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label class="form-label">Degree <span style="color:var(--danger)">*</span></label>
+                            <input class="form-control" placeholder="Bachelor of Science" @bind="edu.Degree" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Field of Study <span style="color:var(--danger)">*</span></label>
+                            <input class="form-control" placeholder="Computer Science" @bind="edu.FieldOfStudy" />
+                        </div>
+                        <div class="form-group" style="grid-column:1/-1">
+                            <label class="form-label">Institution Name <span style="color:var(--danger)">*</span></label>
+                            <input class="form-control" placeholder="COMSATS University Islamabad" @bind="edu.Institution" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Start Year <span style="color:var(--danger)">*</span></label>
+                            <input class="form-control" type="number" min="1950" max="2100" placeholder="2020" @bind="edu.StartYear" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">End Year <span style="color:var(--danger)">*</span></label>
+                            <input class="form-control" type="number" min="1950" max="2100" placeholder="2024" @bind="edu.EndYear" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">GPA (Optional)</label>
+                            <input class="form-control" placeholder="3.8 / 4.0" @bind="edu.GPA" />
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <!-- STEP 3: Experience -->
+    @if (currentStep == 3)
+    {
+        <div class="card fade-in">
+            <div class="flex-between" style="margin-bottom:24px">
+                <h2 style="font-size:18px;font-weight:700;color:var(--primary-light)">💼 Work Experience</h2>
+                <button class="btn btn-secondary btn-sm" @onclick="AddExperience">+ Add Experience</button>
+            </div>
+
+            @if (!resume.Experiences.Any())
+            {
+                <div class="empty-state" style="padding:40px">
+                    <div class="empty-icon" style="font-size:40px">💼</div>
+                    <p class="empty-text">No experience added yet. Click "Add Experience" to begin.</p>
+                </div>
+            }
+
+            @foreach (var exp in resume.Experiences)
+            {
+                <div class="entry-card">
+                    <div class="entry-card-header">
+                        <span class="entry-card-title">💼 Job Entry</span>
+                        <button class="btn btn-danger btn-sm" @onclick="() => RemoveExperience(exp)">Remove</button>
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label class="form-label">Job Title / Position</label>
+                            <input class="form-control" placeholder="Software Engineer" @bind="exp.Position" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Company Name</label>
+                            <input class="form-control" placeholder="Systems Limited" @bind="exp.Company" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Start Date</label>
+                            <input class="form-control" placeholder="Jan 2022" @bind="exp.StartDate" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">End Date</label>
+                            <input class="form-control" placeholder="Dec 2023"
+                                   @bind="exp.EndDate" disabled="@exp.IsCurrentJob" />
+                        </div>
+                        <div class="form-group" style="grid-column:1/-1;display:flex;align-items:center;gap:12px">
+                            <input type="checkbox" id="currentJob_@exp.GetHashCode()"
+                                   @bind="exp.IsCurrentJob" style="accent-color:var(--primary)" />
+                            <label for="currentJob_@exp.GetHashCode()" style="color:var(--text-secondary);font-size:14px">
+                                Currently working here
+                            </label>
+                        </div>
+                        <div class="form-group" style="grid-column:1/-1">
+                            <label class="form-label">Job Description / Responsibilities</label>
+                            <textarea class="form-control" rows="3"
+                                      placeholder="Describe your key responsibilities and achievements..."
+                                      @bind="exp.Description"></textarea>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <!-- STEP 4: Skills -->
+    @if (currentStep == 4)
+    {
+        <div class="card fade-in">
+            <h2 style="font-size:18px;font-weight:700;margin-bottom:24px;color:var(--primary-light)">
+                🛠️ Skills
+            </h2>
+
+            <!-- Add Skill -->
+            <div class="flex gap-3" style="margin-bottom:24px;flex-wrap:wrap">
+                <input class="form-control" placeholder="Add a skill (e.g. C#, React, SQL)" 
+                       style="max-width:280px" @bind="newSkillName"
+                       @onkeypress="HandleSkillKeyPress" />
+                <select class="form-control form-select" style="max-width:160px" @bind="newSkillCategory">
+                    <option value="Technical">Technical</option>
+                    <option value="Soft">Soft Skill</option>
+                    <option value="Language">Language</option>
+                </select>
+                <select class="form-control form-select" style="max-width:160px" @bind="newSkillLevel">
+                    <option value="Beginner">Beginner</option>
+                    <option value="Intermediate">Intermediate</option>
+                    <option value="Expert">Expert</option>
+                </select>
+                <button class="btn btn-primary" @onclick="AddSkill">+ Add</button>
+            </div>
+
+            <!-- Current Skills -->
+            @if (resume.Skills.Any())
+            {
+                <div class="form-label" style="margin-bottom:12px">Your Skills</div>
+                <div class="skill-tags" style="margin-bottom:24px">
+                    @foreach (var skill in resume.Skills)
+                    {
+                        <div class="skill-tag">
+                            @skill.Name
+                            <span style="font-size:10px;opacity:0.7">(@skill.Level)</span>
+                            <span class="remove-btn" @onclick="() => RemoveSkill(skill)">×</span>
+                        </div>
+                    }
+                </div>
+            }
+
+            <!-- AI Skill Suggestions -->
+            <div class="ai-panel">
+                <div class="ai-panel-header">
+                    <div class="ai-icon">🤖</div>
+                    <div>
+                        <div class="ai-panel-title">AI Skill Suggestions</div>
+                        <div class="ai-panel-sub">Get AI-powered skill recommendations for your role</div>
+                    </div>
+                    <button class="btn btn-ai btn-sm" @onclick="GetSkillSuggestions" disabled="@isAiLoading">
+                        @if (isAiLoading)
+                        {
+                            <div class="spinner"></div>
+                            <span>Loading...</span>
+                        }
+                        else
+                        {
+                            <span>✨ Suggest Skills</span>
+                        }
+                    </button>
+                </div>
+
+                @if (suggestedSkills.Any())
+                {
+                    <div>
+                        <div class="form-label" style="margin-bottom:12px">Click to add suggested skills:</div>
+                        <div class="skill-tags">
+                            @foreach (var skill in suggestedSkills)
+                            {
+                                <div class="skill-tag suggested-skill" @onclick="() => AddSuggestedSkill(skill)">
+                                    + @skill
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    <!-- STEP 5: Projects -->
+    @if (currentStep == 5)
+    {
+        <div class="card fade-in">
+            <div class="flex-between" style="margin-bottom:24px">
+                <h2 style="font-size:18px;font-weight:700;color:var(--primary-light)">🚀 Projects</h2>
+                <button class="btn btn-secondary btn-sm" @onclick="AddProject">+ Add Project</button>
+            </div>
+
+            @if (!resume.Projects.Any())
+            {
+                <div class="empty-state" style="padding:40px">
+                    <div class="empty-icon" style="font-size:40px">🚀</div>
+                    <p class="empty-text">No projects added yet. Click "Add Project" to showcase your work.</p>
+                </div>
+            }
+
+            @foreach (var proj in resume.Projects)
+            {
+                <div class="entry-card">
+                    <div class="entry-card-header">
+                        <span class="entry-card-title">🚀 Project</span>
+                        <button class="btn btn-danger btn-sm" @onclick="() => RemoveProject(proj)">Remove</button>
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label class="form-label">Project Name</label>
+                            <input class="form-control" placeholder="AI Resume Builder" @bind="proj.Name" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Tech Stack Used</label>
+                            <input class="form-control" placeholder="C# Blazor, SQLite, Gemini AI" @bind="proj.TechStack" />
+                        </div>
+                        <div class="form-group" style="grid-column:1/-1">
+                            <label class="form-label">Project Link (Optional)</label>
+                            <input class="form-control" placeholder="https://github.com/yourname/project" @bind="proj.Link" />
+                        </div>
+                        <div class="form-group" style="grid-column:1/-1">
+                            <label class="form-label">Description</label>
+                            <textarea class="form-control" rows="3"
+                                      placeholder="Describe what the project does and your role..."
+                                      @bind="proj.Description"></textarea>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <!-- STEP 6: AI Magic -->
+    @if (currentStep == 6)
+    {
+        <div class="fade-in">
+            <!-- AI Summary Generator -->
+            <div class="ai-panel" style="margin-bottom:24px">
+                <div class="ai-panel-header">
+                    <div class="ai-icon">✨</div>
+                    <div>
+                        <div class="ai-panel-title">AI Professional Summary</div>
+                        <div class="ai-panel-sub">Let Gemini AI write a compelling summary for you</div>
+                    </div>
+                    <button class="btn btn-ai" @onclick="GenerateAiSummary" disabled="@isAiLoading">
+                        @if (isAiLoading && aiTask == "summary")
+                        {
+                            <div class="spinner"></div>
+                            <span>Generating...</span>
+                        }
+                        else
+                        {
+                            <span>🤖 Generate Summary</span>
+                        }
+                    </button>
+                </div>
+
+                @if (!string.IsNullOrEmpty(resume.AiGeneratedSummary))
+                {
+                    <div class="ai-result">
+                        @resume.AiGeneratedSummary
+                    </div>
+                    <div class="mt-3">
+                        <button class="btn btn-secondary btn-sm" @onclick="GenerateAiSummary">🔄 Regenerate</button>
+                    </div>
+                }
+            </div>
+
+            <!-- ATS Score -->
+            <div class="ai-panel" style="margin-bottom:24px">
+                <div class="ai-panel-header">
+                    <div class="ai-icon">📊</div>
+                    <div>
+                        <div class="ai-panel-title">ATS Score Analysis</div>
+                        <div class="ai-panel-sub">Check how well your resume performs in ATS systems</div>
+                    </div>
+                    <button class="btn btn-ai" @onclick="GetAtsScore" disabled="@isAiLoading">
+                        @if (isAiLoading && aiTask == "ats")
+                        {
+                            <div class="spinner"></div>
+                            <span>Analyzing...</span>
+                        }
+                        else
+                        {
+                            <span>📊 Analyze ATS</span>
+                        }
+                    </button>
+                </div>
+
+                @if (resume.AtsScore > 0)
+                {
+                    <div class="flex-center gap-4">
+                        <div class="ats-score-circle @GetAtsClass(resume.AtsScore)" style="width:72px;height:72px;font-size:22px">
+                            @resume.AtsScore
+                        </div>
+                        <div style="flex:1">
+                            <div style="font-size:14px;font-weight:600;margin-bottom:8px">
+                                @GetAtsLabel(resume.AtsScore)
+                            </div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" style="width:@resume.AtsScore%"></div>
+                            </div>
+                            @if (!string.IsNullOrEmpty(resume.AtsAnalysis))
+                            {
+                                <div class="ai-result" style="margin-top:12px;font-style:normal">
+                                    @resume.AtsAnalysis
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- Save & Download -->
+            <div class="card">
+                <h3 style="font-size:16px;font-weight:700;margin-bottom:20px;color:var(--primary-light)">
+                    💾 Save & Download
+                </h3>
+                <div class="flex gap-3" style="flex-wrap:wrap">
+                    <button class="btn btn-success btn-lg" @onclick="SaveResume" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <div class="spinner"></div>
+                            <span>Saving...</span>
+                        }
+                        else
+                        {
+                            <span>💾 Save Resume</span>
+                        }
+                    </button>
+                    <button class="btn btn-primary btn-lg" @onclick="DownloadPdf" disabled="@isDownloading">
+                        @if (isDownloading)
+                        {
+                            <div class="spinner"></div>
+                            <span>Generating PDF...</span>
+                        }
+                        else
+                        {
+                            <span>📥 Download PDF</span>
+                        }
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Navigation Buttons -->
+    <div class="flex-between" style="margin-top:32px">
+        <button class="btn btn-secondary btn-lg" @onclick="PreviousStep" disabled="@(currentStep == 1)">
+            ← Previous
+        </button>
+        @if (currentStep < totalSteps)
+        {
+            <button class="btn btn-primary btn-lg" @onclick="NextStep" disabled="@(!IsStepValid(currentStep))">
+                Next →
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? ResumeId { get; set; }
+
+    private Resume resume = new();
+    private int currentStep = 1;
+    private int totalSteps = 6;
+    private string newSkillName = "";
+    private string newSkillCategory = "Technical";
+    private string newSkillLevel = "Intermediate";
+    private List<string> suggestedSkills = new();
+    private bool isAiLoading = false;
+    private bool isSaving = false;
+    private bool isDownloading = false;
+    private string aiTask = "";
+    private string successMessage = "";
+    private string errorMessage = "";
+
+    private List<TemplateInfo> availableTemplates = new()
+    {
+        new TemplateInfo("Modern", "🌑"),
+        new TemplateInfo("Professional", "📋"),
+        new TemplateInfo("Creative", "🎨"),
+        new TemplateInfo("Minimal", "⬜"),
+        new TemplateInfo("Tech", "💻"),
+        new TemplateInfo("Executive", "👔")
+    };
+
+    record TemplateInfo(string Name, string Icon);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (ResumeId.HasValue)
+        {
+            var existing = await ResumeService.GetResumeByIdAsync(ResumeId.Value);
+            if (existing != null)
+                resume = existing;
+        }
+    }
+
+    private bool IsStepValid(int step)
+    {
+        return step switch
+        {
+            1 => !string.IsNullOrWhiteSpace(resume.FullName) && 
+                 !string.IsNullOrWhiteSpace(resume.JobTitle) && 
+                 !string.IsNullOrWhiteSpace(resume.Email) && 
+                 resume.Email.Contains("@") && resume.Email.Contains("."),
+            
+            2 => resume.Educations.All(edu => 
+                 !string.IsNullOrWhiteSpace(edu.Degree) && 
+                 !string.IsNullOrWhiteSpace(edu.Institution) && 
+                 !string.IsNullOrWhiteSpace(edu.FieldOfStudy) && 
+                 !string.IsNullOrWhiteSpace(edu.StartYear) && 
+                 int.TryParse(edu.StartYear, out _) &&
+                 !string.IsNullOrWhiteSpace(edu.EndYear) && 
+                 int.TryParse(edu.EndYear, out _)),
+            
+            3 => resume.Experiences.All(exp => 
+                 !string.IsNullOrWhiteSpace(exp.Position) && 
+                 !string.IsNullOrWhiteSpace(exp.Company) && 
+                 !string.IsNullOrWhiteSpace(exp.StartDate) && 
+                 (exp.IsCurrentJob || !string.IsNullOrWhiteSpace(exp.EndDate))),
+            
+            4 => resume.Skills.Any(),
+            
+            5 => resume.Projects.All(p => 
+                 !string.IsNullOrWhiteSpace(p.Name) && 
+                 !string.IsNullOrWhiteSpace(p.Description)),
+            
+            6 => true,
+            _ => false
+        };
+    }
+
+    private string GetStepClass(int step)
+    {
+        if (step < currentStep) return "completed";
+        if (step == currentStep) return "active";
+        return "";
+    }
+
+    private string GetStepName(int step) => step switch
+    {
+        1 => "Personal",
+        2 => "Education",
+        3 => "Experience",
+        4 => "Skills",
+        5 => "Projects",
+        6 => "AI & Export",
+        _ => ""
+    };
+
+    private void GoToStep(int step)
+    {
+        for (int i = 1; i < step; i++)
+        {
+            if (!IsStepValid(i)) return; // Bypassing validation not allowed
+        }
+        currentStep = step;
+    }
+
+    private void NextStep() 
+    { 
+        if (currentStep < totalSteps && IsStepValid(currentStep)) 
+            currentStep++; 
+    }
+
+    private void PreviousStep() { if (currentStep > 1) currentStep--; }
+    private void GoBack() => Nav.NavigateTo("/");
+
+    // Education
+    private void AddEducation() => resume.Educations.Add(new Education());
+    private void RemoveEducation(Education edu) => resume.Educations.Remove(edu);
+
+    // Experience
+    private void AddExperience() => resume.Experiences.Add(new Experience());
+    private void RemoveExperience(Experience exp) => resume.Experiences.Remove(exp);
+
+    // Projects
+    private void AddProject() => resume.Projects.Add(new Project());
+    private void RemoveProject(Project proj) => resume.Projects.Remove(proj);
+
+    // Skills
+    private void AddSkill()
+    {
+        if (!string.IsNullOrWhiteSpace(newSkillName))
+        {
+            resume.Skills.Add(new Skill
+            {
+                Name = newSkillName.Trim(),
+                Category = newSkillCategory,
+                Level = newSkillLevel
+            });
+            newSkillName = "";
+        }
+    }
+
+    private void HandleSkillKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") AddSkill();
+    }
+
+    private void RemoveSkill(Skill skill) => resume.Skills.Remove(skill);
+
+    private void AddSuggestedSkill(string skill)
+    {
+        if (!resume.Skills.Any(s => s.Name.Equals(skill, StringComparison.OrdinalIgnoreCase)))
+        {
+            resume.Skills.Add(new Skill { Name = skill, Category = "Technical", Level = "Intermediate" });
+        }
+        suggestedSkills.Remove(skill);
+    }
+
+    // AI Functions
+    private async Task GetSkillSuggestions()
+    {
+        if (string.IsNullOrEmpty(resume.JobTitle)) return;
+        isAiLoading = true;
+        try
+        {
+            suggestedSkills = await GeminiService.SuggestSkillsAsync(resume);
+        }
+        finally
+        {
+            isAiLoading = false;
+        }
+    }
+
+    private async Task GenerateAiSummary()
+    {
+        isAiLoading = true;
+        aiTask = "summary";
+        try
+        {
+            resume.AiGeneratedSummary = await GeminiService.GenerateSummaryAsync(resume);
+        }
+        finally
+        {
+            isAiLoading = false;
+            aiTask = "";
+        }
+    }
+
+    private async Task GetAtsScore()
+    {
+        isAiLoading = true;
+        aiTask = "ats";
+        try
+        {
+            var (score, analysis) = await GeminiService.GetAtsScoreAsync(resume);
+            resume.AtsScore = score;
+            resume.AtsAnalysis = analysis;
+        }
+        finally
+        {
+            isAiLoading = false;
+            aiTask = "";
+        }
+    }
+
+    private async Task SaveResume()
+    {
+        isSaving = true;
+        try
+        {
+            if (resume.Id == 0)
+                await ResumeService.CreateResumeAsync(resume);
+            else
+                await ResumeService.UpdateResumeAsync(resume);
+
+            successMessage = "Resume saved successfully!";
+            errorMessage = "";
+            await Task.Delay(3000);
+            successMessage = "";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error saving: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task DownloadPdf()
+    {
+        isDownloading = true;
+        try
+        {
+            // Save first
+            if (resume.Id == 0)
+                await ResumeService.CreateResumeAsync(resume);
+            else
+                await ResumeService.UpdateResumeAsync(resume);
+
+            var pdfBytes = PdfService.GenerateResumePdf(resume);
+            var base64 = Convert.ToBase64String(pdfBytes);
+            var fileName = $"{resume.FullName.Replace(" ", "_")}_Resume.pdf";
+
+            await JS.InvokeVoidAsync("downloadFile", base64, fileName, "application/pdf");
+            successMessage = "PDF downloaded successfully!";
+            await Task.Delay(3000);
+            successMessage = "";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error generating PDF: {ex.Message}";
+        }
+        finally
+        {
+            isDownloading = false;
+        }
+    }
+
+    private string GetAtsClass(int score) => score >= 75 ? "ats-high" : score >= 50 ? "ats-medium" : "ats-low";
+    private string GetAtsLabel(int score) => score >= 75 ? "✅ Excellent — ATS Ready!" : score >= 50 ? "⚠️ Good — Needs Some Improvement" : "❌ Poor — Needs Major Improvement";
+}

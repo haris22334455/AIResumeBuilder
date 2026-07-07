@@ -1,0 +1,59 @@
+@page "/templates"
+@rendermode InteractiveServer
+
+<PageTitle>Templates — AI Resume Builder</PageTitle>
+
+<div class="page-container fade-in">
+    <div class="page-header">
+        <h1 class="page-title">🎨 Resume Templates</h1>
+        <p class="page-subtitle">Choose a professional template for your resume</p>
+    </div>
+
+    <div class="resume-grid">
+        @foreach (var template in templates)
+        {
+            <div class="resume-card" style="cursor:pointer;@(selectedTemplate == template.Name ? "border-color:var(--primary);box-shadow:var(--shadow-lg)" : "")"
+                 @onclick="() => SelectTemplate(template.Name)">
+                <div style="height:140px;border-radius:10px;background:@template.PreviewBg;display:flex;align-items:center;justify-content:center;margin-bottom:20px;font-size:40px">
+                    @template.Icon
+                </div>
+                <div class="resume-card-name">@template.Name</div>
+                <div class="resume-card-title" style="color:var(--text-muted)">@template.Description</div>
+                <div style="margin-top:12px">
+                    @foreach (var color in template.Colors)
+                    {
+                        <span style="display:inline-block;width:16px;height:16px;border-radius:50%;background:@color;margin-right:4px"></span>
+                    }
+                </div>
+                @if (selectedTemplate == template.Name)
+                {
+                    <div class="alert alert-success" style="margin-top:12px;margin-bottom:0">✅ Selected</div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private string selectedTemplate = "Modern";
+
+    private List<TemplateInfo> templates = new()
+    {
+        new TemplateInfo("Modern", "🌑", "Sleek dark design with purple accents", 
+            "linear-gradient(135deg,#1a1a2e,#16213e)", new[]{"#7c3aed","#a78bfa","#06b6d4"}),
+        new TemplateInfo("Professional", "📋", "Clean corporate style for business roles", 
+            "linear-gradient(135deg,#1e3a5f,#0f2744)", new[]{"#2563eb","#3b82f6","#e2e8f0"}),
+        new TemplateInfo("Creative", "🎨", "Bold and colorful for creative professionals", 
+            "linear-gradient(135deg,#4c1d95,#7c3aed)", new[]{"#ec4899","#f59e0b","#10b981"}),
+        new TemplateInfo("Minimal", "⬜", "Simple, clean and distraction-free", 
+            "linear-gradient(135deg,#1f2937,#374151)", new[]{"#6b7280","#9ca3af","#f3f4f6"}),
+        new TemplateInfo("Tech", "💻", "Developer-focused with code aesthetic", 
+            "linear-gradient(135deg,#064e3b,#065f46)", new[]{"#10b981","#34d399","#a7f3d0"}),
+        new TemplateInfo("Executive", "👔", "Premium style for senior professionals", 
+            "linear-gradient(135deg,#78350f,#92400e)", new[]{"#d97706","#f59e0b","#fbbf24"}),
+    };
+
+    private void SelectTemplate(string name) => selectedTemplate = name;
+
+    record TemplateInfo(string Name, string Icon, string Description, string PreviewBg, string[] Colors);
+}

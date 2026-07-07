@@ -1,0 +1,157 @@
+@page "/"
+@rendermode InteractiveServer
+@using AIResumeBuilder.Models
+@using AIResumeBuilder.Services
+@inject ResumeService ResumeService
+@inject NavigationManager Nav
+
+<PageTitle>Dashboard — AI Resume Builder</PageTitle>
+
+<div class="page-container fade-in">
+    <!-- Header -->
+    <div class="flex-between mb-4" style="margin-bottom:32px">
+        <div class="page-header" style="margin-bottom:0">
+            <h1 class="page-title">📋 My Resumes</h1>
+            <p class="page-subtitle">Manage and build your AI-powered resumes</p>
+        </div>
+        <button class="btn btn-primary btn-lg" @onclick="GoToBuilder">
+            ✨ Create New Resume
+        </button>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon">📄</div>
+            <div class="stat-value">@resumes.Count</div>
+            <div class="stat-label">Total Resumes</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">🤖</div>
+            <div class="stat-value">@resumes.Count(r => !string.IsNullOrEmpty(r.AiGeneratedSummary))</div>
+            <div class="stat-label">AI Enhanced</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">📊</div>
+            <div class="stat-value">@(resumes.Any() ? resumes.Average(r => r.AtsScore).ToString("F0") : "0")</div>
+            <div class="stat-label">Avg ATS Score</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">💼</div>
+            <div class="stat-value">@resumes.Sum(r => r.Experiences.Count)</div>
+            <div class="stat-label">Experiences</div>
+        </div>
+    </div>
+
+    <!-- Resumes Grid -->
+    @if (isLoading)
+    {
+        <div class="loading-overlay" style="justify-content:center;padding:60px">
+            <div class="spinner"></div>
+            <span>Loading resumes...</span>
+        </div>
+    }
+    else if (!resumes.Any())
+    {
+        <div class="card empty-state">
+            <div class="empty-icon">🚀</div>
+            <div class="empty-title">No Resumes Yet</div>
+            <p class="empty-text">Create your first AI-powered resume in minutes!</p>
+            <button class="btn btn-ai btn-lg" @onclick="GoToBuilder">
+                ✨ Build My First Resume
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="resume-grid">
+            @foreach (var resume in resumes)
+            {
+                <div class="resume-card fade-in">
+                    <div class="resume-card-avatar">
+                        @(resume.FullName.Length > 0 ? resume.FullName[0].ToString().ToUpper() : "?")
+                    </div>
+                    <div class="resume-card-name">@resume.FullName</div>
+                    <div class="resume-card-title">@resume.JobTitle</div>
+
+                    <div class="resume-card-meta">
+                        <span class="meta-badge badge-primary">
+                            🎓 @resume.Educations.Count Edu
+                        </span>
+                        <span class="meta-badge badge-primary">
+                            💼 @resume.Experiences.Count Exp
+                        </span>
+                        <span class="meta-badge badge-primary">
+                            🛠️ @resume.Skills.Count Skills
+                        </span>
+                    </div>
+
+                    @if (resume.AtsScore > 0)
+                    {
+                        <div class="flex-center gap-3 mb-4" style="margin-bottom:16px">
+                            <div class="ats-score-circle @GetAtsClass(resume.AtsScore)">
+                                @resume.AtsScore
+                            </div>
+                            <div>
+                                <div style="font-size:12px;font-weight:600;color:var(--text-secondary)">ATS Score</div>
+                                <div class="progress-bar" style="width:120px">
+                                    <div class="progress-fill" style="width:@resume.AtsScore%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(resume.AiGeneratedSummary))
+                    {
+                        <span class="meta-badge badge-success" style="margin-bottom:16px;display:inline-flex">
+                            ✨ AI Enhanced
+                        </span>
+                    }
+
+                    <div style="font-size:11px;color:var(--text-muted);margin-bottom:16px">
+                        📅 @resume.CreatedAt.ToString("MMM dd, yyyy")
+                    </div>
+
+                    <div class="flex gap-2">
+                        <button class="btn btn-primary btn-sm" style="flex:1"
+                                @onclick="() => EditResume(resume.Id)">
+                            ✏️ Edit
+                        </button>
+                        <button class="btn btn-danger btn-sm"
+                                @onclick="() => DeleteResume(resume.Id)">
+                            🗑️
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Resume> resumes = new();
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadResumes();
+    }
+
+    private async Task LoadResumes()
+    {
+        isLoading = true;
+        resumes = await ResumeService.GetAllResumesAsync();
+        isLoading = false;
+    }
+
+    private void GoToBuilder() => Nav.NavigateTo("/builder");
+    private void EditResume(int id) => Nav.NavigateTo($"/builder/{id}");
+
+    private async Task DeleteResume(int id)
+    {
+        await ResumeService.DeleteResumeAsync(id);
+        await LoadResumes();
+    }
+
+    private string GetAtsClass(int score) => score >= 75 ? "ats-high" : score >= 50 ? "ats-medium" : "ats-low";
+}

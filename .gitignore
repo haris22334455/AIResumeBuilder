@@ -1,0 +1,18 @@
+## Build outputs
+[Bb]in/
+[Oo]bj/
+
+## Database
+*.db
+*.db-journal
+
+## IDE / OS files
+.vs/
+.vscode/
+*.user
+Thumbs.db
+.DS_Store
+
+## User Secrets
+appsettings.json
+appsettings.Development.json
